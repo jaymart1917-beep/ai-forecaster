@@ -61,6 +61,8 @@ I set these before any result was known.
 
 **What it has to beat.** Always saying 50% scores 0.25, so a useful forecaster has to do better than that. The AI is also compared with always saying no, and with the market.
 
+**Did it beat the market?** Both get a Brier score on the same questions. The lower average wins. The app shows who is ahead, and says it's too early to judge until 50 questions are decided.
+
 **Calibration chart.** This shows whether its confidence can be trusted. When it says 70%, the thing should happen about 70% of the time.
 
 ## How the records are protected
@@ -106,7 +108,7 @@ v2 was stopped before it locked anything.
 
 ## The app
 
-Double-click the Desktop shortcut to see the forecasts, the scores and what happened each day. Click a forecast to see its reasoning and sources.
+Double-click the Desktop shortcut to see the forecasts, the scores and what happened each day. Click a forecast to see its reasoning and sources. The app shows v3, the main version. v1 and v4 run in the background.
 
 ![A forecast with its reasoning](docs/forecast.png)
 

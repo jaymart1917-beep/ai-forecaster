@@ -26,6 +26,8 @@ def card(records, outcome):
             "market": m["market"] and m["market"]["probability"],
             "versions": [{"version": v, "probability": r["probability"], "status": r["status"], "main": r["role"] == "main"}
                          for v, r in records.items()],
+            "market_brier": scoring.brier(m["market"]["probability"], outcomes.SCORED[outcome["result"]])
+            if outcome and m["market"] and not scoring.why_unscored(m, outcome) else None,
             "result": outcome and outcome["result"], "why_unscored": outcome and scoring.why_unscored(m, outcome),
             "brier": scoring.brier(m["probability"], outcomes.SCORED[outcome["result"]])
             if outcome and not scoring.why_unscored(m, outcome) else None}
@@ -69,7 +71,7 @@ def scores(con, origin):
     main = [r for r in rows if r["version"] == MAIN]
     mine = [r for r in main if r["own"] is not None]
     return {"n": len(main), "enough": scoring.ENOUGH, "label": scoring.judge(len(main)), "main": MAIN,
-            "versions": scoring.report(rows), "calibration": scoring.calibration(main),
+            "versions": scoring.report(rows), "against_market": scoring.against_market(main), "calibration": scoring.calibration(main),
             "pairs": [{"other": v, **h} for v in ("v1", "v4") if (h := scoring.head_to_head(rows, MAIN, v))["n"]],
             "own": {"n": len(mine), "label": scoring.judge(len(mine)), "you": scoring.mean([scoring.brier(r["own"], r["happened"]) for r in mine]),
                     "ai": scoring.mean([scoring.brier(r["p"], r["happened"]) for r in mine])} if origin == "own" else None,

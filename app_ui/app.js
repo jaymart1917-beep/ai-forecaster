@@ -84,6 +84,11 @@ document.addEventListener("mousemove", e => {
   if (t) { tip.textContent = t.dataset.tip; tip.style.left = Math.min(e.clientX + 14, innerWidth - 330) + "px"; tip.style.top = e.clientY + 14 + "px"; }
 });
 /* `top` is shared by every group on a card, so bar lengths can be compared. */
+function verdict(m) {
+  const lead = { ai: "The AI is ahead of the market", market: "The market is ahead of the AI", tie: "The AI and the market are level" }[m.leader];
+  if (!m.n) return `<b>No winner yet</b><p class="muted">This fills in once questions are decided. Whoever has the lower score wins.</p>`;
+  return `<b>${lead}${m.enough ? "" : " so far, but it is too early to judge"}</b><p class="muted">AI ${m.ai.toFixed(3)}, market ${m.market.toFixed(3)}. Lower is better. The AI was closer on ${m.ai_closer} of ${plural(m.n, "question")}, the market on ${m.market_closer}.${m.enough ? "" : " At least 50 are needed."}</p>`;
+}
 function bars(items, top) {
   return items.filter(i => i.v != null).map(i => `<div class="bar ${i.ai ? "ai" : ""}" data-tip="${esc(i.name)}: ${i.v.toFixed(3)}. Lower is better."><span>${esc(i.name)}</span><span><i style="width:${Math.max(.5, i.v / top * 100)}%"></i></span><b>${i.v.toFixed(3)}</b></div>`).join("");
 }
@@ -100,6 +105,7 @@ const PAGES = {
       <div class="card"><small>Decided so far</small><div class="num">${h.resolved}</div></div>
       <div class="card"><small>AI score (0 is perfect)</small><div class="num">${ai ? ai.brier.toFixed(3) : "–"}</div>${ai ? "<small>Always saying 50% scores 0.250</small>" : ""}</div></div>
       <div class="card" style="margin-top:12px"><b>${esc(s.label)}</b> <span class="muted">${s.n} of ${s.enough} scored questions. ${s.n < s.enough ? "With fewer, luck matters more than skill." : ""}</span><div class="meter"><i style="width:${Math.min(100, s.n / s.enough * 100)}%"></i></div></div>
+      <h2>Is the AI beating the market?</h2><div class="card">${verdict(s.against_market)}</div>
       <h2>Daily run</h2><div class="card">${h.day ? `${dayTag(h.day.status)} <b>${day(h.day.day + "T12:00")}</b><p class="muted sm" style="margin-top:6px">${esc(h.day.note)}</p>` : "No daily run yet."}<p class="muted sm">Due every day at ${h.hour % 12 || 12}:00 ${h.hour < 12 ? "AM" : "PM"}, or as soon as the PC is on.</p></div>
       <h2>Next results</h2>${list(h.next, "Nothing is waiting for a result.")}
       <h2>Latest forecasts</h2>${list(h.latest, "No forecasts yet. The first daily run will add some.")}`,
@@ -120,24 +126,23 @@ const PAGES = {
   async detail(source, id) {
     const d = await call("detail", source, id);
     if (!d) throw new Error("That forecast was not found.");
-    const v = { now: d.detail.find(x => x.main) || d.detail[0] };
+    const x = d.detail.find(y => y.main) || d.detail[0];
     const marks = [d.own ? ["You", d.own_prediction] : ["Market", d.market]].filter(m => m[1] != null);
-    const body = () => { const x = v.now, r = x.reasoning, part = (t, s) => s ? `<div class="card"><h3>${t}</h3><p>${esc(s)}</p></div>` : "";
-      return `<div class="row">${d.detail.map(y => `<button class="btn" data-v="${esc(y.version)}" aria-pressed="${y === x}">${esc(y.version)}${y.main ? " (main)" : ""}: ${pct(y.probability)}</button>`).join("")}</div>
-        ${r ? `<p class="muted sm" style="margin:12px 0">The AI answered ${plural(x.runs.length, "time")} and the middle answer counts. This is the reasoning closest to it.</p>${part("Situation now", r.status_quo)}<div class="two" style="margin:12px 0">${part("Why it might happen", r.case_yes)}${part("Why it might not", r.case_no)}</div>${part("How often this happens (the AI's own estimate)", r.base_rate)}${part("What moved it away from the starting point", r.adjustment)}` : `<div class="card note" style="margin:12px 0">No forecast: ${esc(x.note)}</div>`}
+    const body = () => { const r = x.reasoning, part = (t, s) => s ? `<div class="card"><h3>${t}</h3><p>${esc(s)}</p></div>` : "";
+      return `${r ? `<p class="muted sm" style="margin:12px 0">The AI answered ${plural(x.runs.length, "time")} and the middle answer counts. This is the reasoning closest to it.</p>${part("Situation now", r.status_quo)}<div class="two" style="margin:12px 0">${part("Why it might happen", r.case_yes)}${part("Why it might not", r.case_no)}</div>${part("How often this happens (the AI's own estimate)", r.base_rate)}${part("What moved it away from the starting point", r.adjustment)}` : `<div class="card note" style="margin:12px 0">No forecast: ${esc(x.note)}</div>`}
         ${x.past_data ? part("Past data (calculated, not written by the AI)", x.past_data) : ""}
         <details><summary>All ${plural(x.runs.length, "answer")}</summary><div class="card">${x.runs.map(s => `<div class="sm">${s.n}. ${s.error ? `<span class="tag warn">Rejected</span>${esc(s.error.replace(/^\w+Error: /, ""))}` : `<b>${pct(s.probability)}</b>`}</div>`).join("") || "None"}</div></details>
         <h2>Sources${x.evidence ? ` <span class="tag ${x.evidence.startsWith("Weak") ? "warn" : ""}">${esc(x.evidence)}</span>` : ""}</h2><div class="card">${x.sources.map((s, i) => `<div class="src"><button class="link" data-link="${esc(s.url)}">[${i + 1}] ${esc(s.title)}</button><br><small>${esc(s.source)}, ${day(s.published_at)}</small></div>`).join("") || "No articles were found."}</div>
         <details><summary>Proof that this was not changed</summary><div class="card sm">Record ${x.seq}, locked ${when(d.locked_at)}<div class="mono">${esc(x.hash)}</div></div></details>`; };
     return { html: `<button class="link" data-go="forecasts">‹ All forecasts</button><h1 style="margin-top:10px">${esc(d.title)}</h1>
       <p class="lead">${resultTag(d)} locked ${when(d.locked_at)}${d.opinion ? "" : `, closes ${day(d.closes_at)}`}</p>
-      <div class="card"><div class="row" style="gap:16px;align-items:flex-end"><span class="big">${pct(d.probability)}</span><span class="muted">${d.probability == null ? "The main version made no forecast" : "chance of yes, says the AI"}</span></div>
+      <div class="card"><div class="row" style="gap:16px;align-items:flex-end"><span class="big">${pct(d.probability)}</span><span class="muted">${d.probability == null ? "The AI made no forecast" : "chance of yes, says the AI"}</span></div>
         ${d.probability == null ? "" : `<div class="gauge"><i style="width:${d.probability * 100}%"></i>${marks.map(([n, p]) => `<span style="left:${p * 100}%"></span><em style="left:${Math.min(93, Math.max(7, p * 100))}%">${n} ${pct(p)}</em>`).join("")}</div>`}
-        ${d.brier != null ? `<p>The answer was <b>${RESULT[d.result]}</b>. Score for this one: <b>${d.brier.toFixed(3)}</b> <span class="muted">(0 is perfect, 1 is certain and wrong)</span></p>` : d.why_unscored ? `<p class="muted">Not scored: ${esc(d.why_unscored)}.</p>` : ""}</div>
+        ${d.brier != null ? `<p>The answer was <b>${RESULT[d.result]}</b>. Score for this one: <b>${d.brier.toFixed(3)}</b> <span class="muted">(0 is perfect, 1 is certain and wrong)</span></p>${d.market_brier == null ? "" : `<p>${d.brier < d.market_brier ? "The <b>AI</b> was closer than the market" : d.brier > d.market_brier ? "The <b>market</b> was closer than the AI" : "The AI and the market were equally close"}. <span class="muted">Market score: ${d.market_brier.toFixed(3)}</span></p>`}` : d.why_unscored ? `<p class="muted">Not scored: ${esc(d.why_unscored)}.</p>` : ""}</div>
       ${d.own && !d.opinion ? `<details id="own-result"><summary>${d.result ? "Correct the result" : "Already decided? Enter the result"}</summary><div class="card row">${resultButtons(d.asked.condition)}</div></details>` : ""}
       <h2>Reasoning</h2><div id="body"></div>
       <details><summary>Exact rules</summary><div class="card"><p class="sm">${esc(d.rules)}</p>${d.url ? `<br><button class="link" data-link="${esc(d.url)}">Open the question's page</button>` : ""}</div></details>`,
-      ready() { const show = () => { $("#body").innerHTML = body(); $$("[data-v]").forEach(b => b.onclick = () => { v.now = d.detail.find(x => x.version === b.dataset.v); show(); }); }; show();
+      ready() { $("#body").innerHTML = body();
         const o = $("#own-result"); if (o) wireResults(o, d.id, () => go("detail", source, id)); } };
   },
   async scores() {
@@ -151,10 +156,11 @@ const PAGES = {
         ${own && x.own.n ? `<p class="muted sm" style="margin-top:14px">You against the AI, on the ${plural(x.own.n, "question")} you both predicted. ${esc(x.own.label)}.</p>${bars([{ name: "AI", v: x.own.ai, ai: 1 }, { name: "You", v: x.own.you }], top)}` : ""}</div>`; };
     const a = s.auto, not = x => x.not_scored.length ? `<details><summary>Not scored, and why</summary><div class="card sm">${x.not_scored.map(n => `<div>${n.n}: ${esc(n.why)}</div>`).join("")}</div></details>` : "";
     return { html: `<h1>Scores</h1><p class="lead">The Brier score measures how far each forecast was from what happened. 0 is perfect. Always saying 50% gives 0.25. Being certain and wrong gives 1. <b>Lower is better.</b></p>
+      <h2>Is the AI beating the market?</h2><div class="card">${verdict(a.against_market)}</div>
       <h2>Automatic questions</h2>${block(a, false)}${not(a)}
       <h2>Is its confidence right?</h2><p class="muted" style="margin-bottom:12px">When the AI says 70%, it should happen about 70% of the time. Dots near the dashed line are good. Bigger dots stand for more questions.</p>
       <div class="card">${a.calibration.length ? `${calibration(a.calibration)}<details><summary>Same numbers as a table</summary><table><tr><th>AI said</th><th>It happened</th><th>Questions</th></tr>${a.calibration.map(p => `<tr><td>${pct(p.said)}</td><td>${pct(p.happened)}</td><td>${p.n}</td></tr>`).join("")}</table></details><p class="muted sm" style="margin-top:10px">${esc(a.label)}: ${plural(a.n, "scored question")}.</p>` : `<p class="muted">The chart appears after the first results. 0 scored questions.</p>`}</div>
-      ${a.pairs.length ? `<h2>Which version is better?</h2><div class="card"><table><tr><th>Compared</th><th>Questions</th><th>${a.main}</th><th>Other</th><th></th></tr>${a.pairs.map(p => `<tr><td>${a.main} and ${p.other}</td><td>${p.n}</td><td>${p[a.main].toFixed(3)}</td><td>${p[p.other].toFixed(3)}</td><td class="muted">${esc(p.label)}</td></tr>`).join("")}</table></div>` : ""}
+      ${a.pairs.length ? `<details><summary>Compare the AI's versions</summary><p class="muted sm">The app shows ${a.main}, the main version. The others answer the same questions in the background.</p><div class="card"><table><tr><th>Compared</th><th>Questions</th><th>${a.main}</th><th>Other</th><th></th></tr>${a.pairs.map(p => `<tr><td>${a.main} and ${p.other}</td><td>${p.n}</td><td>${p[a.main].toFixed(3)}</td><td>${p[p.other].toFixed(3)}</td><td class="muted">${esc(p.label)}</td></tr>`).join("")}</table></div></details>` : ""}
       <h2>Your questions</h2><p class="muted" style="margin-bottom:12px">Kept apart from the automatic ones. Opinions and questions whose condition was not met don't count.</p>${block(s.own, true)}${not(s.own)}` };
   },
   async activity() {

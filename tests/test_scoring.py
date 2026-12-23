@@ -74,3 +74,17 @@ def test_calibration_groups_and_edges():
 
 def test_every_result_is_either_scored_or_explained():
     assert set(outcomes.SCORED) | outcomes.UNSCORED == {"YES", "NO", "CANCELED", "SPLIT", "CONDITION_NOT_MET", "OPINION"}
+
+
+def test_against_market_names_a_leader_but_only_from_priced_questions(con):
+    assert scoring.against_market([])["leader"] is None
+    ledger.append(con, [
+        ("forecast", forecast("1", probability=0.8, market={"probability": 0.6})),
+        ("forecast", forecast("2", probability=0.3, market={"probability": 0.1})),
+        ("forecast", forecast("3", probability=0.6)), outcome("1", "YES"), outcome("2", "NO"), outcome("3", "NO")])
+    m = scoring.against_market(scoring.scored(con)[0])
+    assert m["n"] == 2 and not m["enough"] and m["leader"] == "ai" and (m["ai_closer"], m["market_closer"]) == (1, 1)
+    assert m["ai"] == pytest.approx(0.065) and m["market"] == pytest.approx(0.085)
+    rows = [{"p": 0.5, "market": 0.9, "happened": 1}] * 50
+    assert scoring.against_market(rows)["enough"] and scoring.against_market(rows)["leader"] == "market"
+    assert scoring.against_market([{"p": 0.5, "market": 0.5, "happened": 1}])["leader"] == "tie"

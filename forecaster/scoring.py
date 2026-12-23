@@ -71,6 +71,17 @@ def report(rows):
     return out
 
 
+def against_market(rows):
+    """Is the AI beating the market? Only questions that had a price when they were locked count."""
+    priced = [(brier(r["p"], r["happened"]), brier(r["market"], r["happened"])) for r in rows if r["market"] is not None]
+    if not priced:
+        return {"n": 0, "enough": False, "leader": None, "ai": None, "market": None, "ai_closer": 0, "market_closer": 0}
+    ai, market = (mean(x) for x in zip(*priced))
+    return {"n": len(priced), "enough": len(priced) >= ENOUGH, "ai": ai, "market": market,
+            "leader": "tie" if abs(ai - market) < 0.0005 else "ai" if ai < market else "market",
+            "ai_closer": sum(a < m for a, m in priced), "market_closer": sum(m < a for a, m in priced)}
+
+
 def head_to_head(rows, a, b):
     """Two versions compared only on questions both of them forecast."""
     pa, pb = ({r["question"]: r for r in rows if r["version"] == v} for v in (a, b))
