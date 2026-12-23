@@ -1,8 +1,9 @@
-"""The daily run. Windows starts this every half hour; it does nothing unless the day's work is due and unfinished.
+"""The daily run. Windows starts this every 5 minutes; it does nothing unless the day's work is due and unfinished.
 
 That one rule covers missed runs, games and restarts: whatever stopped the work, the next start picks it up.
 A "day" runs from DAILY_HOUR to DAILY_HOUR, so a run missed at 9:00 can still happen at 1:00 the next morning.
 """
+import ctypes
 import msvcrt
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -84,6 +85,17 @@ def careful_ask(version, user, seed):
 
 
 @contextmanager
+def awake():
+    """Keep Windows from going back to sleep during the run, such as after waking up for it. The screen may still turn off."""
+    keep = ctypes.windll.kernel32.SetThreadExecutionState
+    keep(0x80000001)        # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+    try:
+        yield
+    finally:
+        keep(0x80000000)    # ES_CONTINUOUS alone: back to normal
+
+
+@contextmanager
 def only_one():
     """Yields False if another daily run is busy. Windows frees the lock even if that run crashes."""
     path = config.DB_PATH.with_name("daily.lock")
@@ -108,7 +120,8 @@ def run(con, say=print, now=None):
         if not free:
             say("Another daily run is still busy")
             return "busy"
-        return _run(con, say, day_of(now or datetime.now()))
+        with awake():
+            return _run(con, say, day_of(now or datetime.now()))
 
 
 def _run(con, say, day):
@@ -145,8 +158,11 @@ def _run(con, say, day):
     if not online():
         return wait("no internet")
     note(con, day, "running", "in progress")
+    slow = None
     try:
-        with lmstudio.model(say):
+        with lmstudio.model(say) as slow:
+            if slow:
+                note(con, day, "running", f"in progress. {slow}")
             if not today["collected"]:
                 say("Questions: " + collect(con)[-1])
                 con.execute("UPDATE daily_runs SET collected=1 WHERE day=?", (day.isoformat(),))
@@ -163,7 +179,7 @@ def _run(con, say, day):
             except Exception as e:      # the day's forecasts are locked, so this must not spoil the run
                 db.log_failure(con, None, "own questions", "looking up results", repr(e)[:300])
         short = locked_since(con, today["first_seq"]) < config.DAILY_FORECASTS
-        return finish("done", "Not enough suitable questions." if short else "")
+        return finish("done", " ".join(filter(None, ("Not enough suitable questions." if short else "", slow))))
     except GameStarted as e:
         return wait(f"a game was started ({e}), so the run stopped")
     except lmstudio.CannotStart as e:

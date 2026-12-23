@@ -10,7 +10,7 @@ from pathlib import Path
 
 import requests
 
-from .config import LLM_CONTEXT, LLM_MODEL, LLM_URL
+from .config import LLM_CONTEXT, LLM_MODEL, LLM_SLOW, LLM_URL
 
 
 class CannotStart(Exception):
@@ -72,9 +72,26 @@ def answers():
         raise CannotStart(f"The model is loaded but does not answer: {e!r}"[:300]) from None
 
 
+def slow():
+    """A warning when the graphics card is far slower than it should be, else None. The forecasts are the same, only later.
+
+    Seen on 2026-12-23: after a start, the card's memory stayed at its resting speed until the PC was restarted."""
+    try:
+        start = time.monotonic()
+        r = requests.post(f"{LLM_URL}/chat/completions", timeout=180, json={
+            "model": LLM_MODEL, "max_tokens": 40, "messages": [{"role": "user", "content": "Count from 1 to 50. /no_think"}]})
+        r.raise_for_status()
+        speed = r.json()["usage"]["completion_tokens"] / (time.monotonic() - start)
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return None     # only a hint. A model that stops working is noticed by the run itself
+    if speed >= LLM_SLOW:
+        return None
+    return f"The AI is running slowly ({speed:.0f} tokens a second instead of about 30). To fix it, choose Restart in Windows, not Shut down."
+
+
 @contextmanager
 def model(say=print, sleep=time.sleep):
-    """Have the model ready inside the `with` block. Only what this started is stopped again."""
+    """Have the model ready inside the `with` block, which is given a warning if it is slow. Only what this started is stopped again."""
     started = ours = False
     try:
         if not server_on():
@@ -97,7 +114,10 @@ def model(say=print, sleep=time.sleep):
             lms("load", LLM_MODEL, "--identifier", LLM_MODEL, "--context-length", str(LLM_CONTEXT), "--gpu", "max",
                 "--ttl", "3600", "-y", limit=300)
         answers()
-        yield
+        warning = slow()
+        if warning:
+            say(warning)
+        yield warning
     finally:
         for wanted, args, done in ((ours, ("unload", LLM_MODEL), "Unloaded the model"), (started, ("server", "stop"), "Stopped the server")):
             if wanted:

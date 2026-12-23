@@ -104,6 +104,9 @@ MORE_FEEDS = {
     "Space.com": "https://www.space.com/feeds/all",
     "Quanta": "https://www.quantamagazine.org/feed/",
 }
+# --- v5: how similar past questions ended, see past.py ---
+PAST_PATH = ROOT / "data" / "past_questions.json"
+PAST_DAYS = 30              # download the list again after this many days
 MIN_SOURCES = 3             # fewer different publishers than this is labelled "Weak evidence"
 MAX_CANDIDATES = 12         # articles shown to the relevance check
 CURRENT_EVENTS_DAYS = 14
@@ -115,6 +118,7 @@ DAILY_FORECASTS = 5
 DAILY_ROUNDS = 3            # how often to look for replacements when a question turns out to be settled
 DAILY_TRIES = 3             # give up for the day after this many unexpected errors
 LLM_CONTEXT = 8192
+LLM_SLOW = 10       # tokens a second. A healthy card writes about 30, one whose memory is stuck at rest about 3
 DAILY_LOG = ROOT / "data" / "daily.log"
 GAME_FOLDERS = ("\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\roblox\\versions\\", "\\fivem\\", "\\xboxgames\\",
                 "\\ea games\\", "\\gog galaxy\\games\\", "\\ubisoft game launcher\\games\\", "\\.minecraft\\", "\\minecraft")

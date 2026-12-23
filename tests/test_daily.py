@@ -21,7 +21,7 @@ def day(monkeypatch):
         if pc["lm"]:
             raise pc["lm"]
         try:
-            yield
+            yield pc.get("slow")
         finally:
             pc["unloaded"] += 1
 
@@ -192,6 +192,7 @@ def lm(monkeypatch):
     monkeypatch.setattr(lmstudio, "lms", lms)
     monkeypatch.setattr(lmstudio, "server_on", lambda: state["on"])
     monkeypatch.setattr(lmstudio, "answers", lambda: True)
+    monkeypatch.setattr(lmstudio, "slow", lambda: None)
     state["did"] = lambda: [a[0] if a[0] != "server" else a[1] for a in state["calls"] if a[0] != "ps"]
     return state
 
@@ -230,3 +231,37 @@ def test_lms_commands_have_a_time_limit_and_report_failures(monkeypatch):
     with pytest.raises(lmstudio.CannotStart, match="no such model"):
         lmstudio.lms("-c", "import sys; sys.exit('no such model')")
     assert lmstudio.lms("-c", "print('fine')") == "fine"
+
+
+def test_the_pc_is_kept_awake_only_while_the_run_works(day, monkeypatch):
+    calls = []
+    monkeypatch.setattr(daily.ctypes.windll.kernel32, "SetThreadExecutionState", calls.append)
+    day["during"] = [RuntimeError("boom")]
+    day["go"]()
+    assert calls == [0x80000001, 0x80000000]
+
+
+def test_a_slow_graphics_card_is_reported_with_the_fix_but_does_not_stop_the_run(day):
+    day["slow"] = "The AI is running slowly. Choose Restart."
+    assert day["go"]() == "done" and day["questions"]() == 5
+    assert day["row"]()["note"] == "5 of 5 questions locked. The AI is running slowly. Choose Restart."
+
+
+@pytest.mark.parametrize("seconds, warns", [(1.3, False), (3.9, False), (15, True)])
+def test_only_a_card_far_below_normal_speed_counts_as_slow(monkeypatch, seconds, warns):
+    clock = iter([100.0, 100.0 + seconds])
+
+    class Reply:
+        raise_for_status = staticmethod(lambda: None)
+        json = staticmethod(lambda: {"usage": {"completion_tokens": 40}})
+    monkeypatch.setattr(lmstudio.requests, "post", lambda *a, **k: Reply)
+    monkeypatch.setattr(lmstudio.time, "monotonic", lambda: next(clock))
+    warning = lmstudio.slow()
+    assert ("3 tokens a second" in warning and "Restart" in warning) if warns else warning is None
+
+
+def test_a_failed_speed_check_never_stops_the_run(monkeypatch):
+    def broken(*a, **k):
+        raise lmstudio.requests.ConnectionError("gone")
+    monkeypatch.setattr(lmstudio.requests, "post", broken)
+    assert lmstudio.slow() is None
