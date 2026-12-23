@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+<title>AI Forecaster</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="splash" id="splash" role="status">
+  <svg class="logo big" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo"/></svg>
+  <div class="splash-name">AI Forecaster</div>
+  <div class="splash-bar" aria-hidden="true"></div>
+  <div class="muted" id="splash-text">Opening your forecasts…</div>
+</div>
+<div class="shell">
+  <aside class="sidebar" aria-label="Pages">
+    <div class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo"/></svg><div><b>AI Forecaster</b><small>research only</small></div></div>
+    <button class="nav" data-page="home">Home<span class="count" id="nav-due" hidden></span></button>
+    <button class="nav" data-page="ask">Ask a question</button>
+    <button class="nav" data-page="forecasts">Forecasts</button>
+    <button class="nav" data-page="scores">Scores</button>
+    <button class="nav" data-page="activity">Activity</button>
+    <div class="foot"><span class="dot" id="lock-dot"></span><span id="lock-text">Checking records…</span></div>
+  </aside>
+  <main id="main"><div class="jobbar" id="jobbar" hidden></div><div class="page" id="page"></div></main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<div id="tip" class="tip" hidden></div>
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs><symbol id="logo" viewBox="0 0 64 64">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#2563d9"/>
+  <path d="M14 46 L27 34 L36 40 L50 20" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="50" cy="20" r="5.5" fill="#fff"/></symbol></defs></svg>
+<script src="app.js"></script>
+</body>
+</html>
