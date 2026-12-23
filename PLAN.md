@@ -113,7 +113,7 @@ Built 22 Dec 2026:
   anywhere in the world, and this is checked again at locking. It uses the date only, never the market price. It cannot see a
   one-day limit that is written only in the rules and not in the title.
 - Log: `data/daily.log`. Recent days: `python -m forecaster daily --status`.
-- Not tested for real yet: starting LM Studio when it is fully closed.
+- Starting LM Studio from fully closed: tested 22 Dec 2026, ready in 34 seconds. LM Studio itself stays open in the background afterwards.
 
 ## Phase 5: desktop dashboard
 - A double-click desktop app with a Desktop shortcut, using the same approach as `C:\Scripts\agent-audit-ledger`.
