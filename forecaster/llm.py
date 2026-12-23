@@ -12,13 +12,40 @@ LEANINGS = {"NO": (0, 50), "YES": (50, 100)}
 def ask(version, user, seed, timeout=600):
     """Return (reply text, seconds taken)."""
     start = time.monotonic()
+    messages, notes = [{"role": "system", "content": version.system}, {"role": "user", "content": user}], ""
+    if getattr(version, "think_tokens", 0):
+        notes = think(version, messages, seed, timeout)
+        messages += [{"role": "assistant", "content": f"My notes:\n{notes}"}, {"role": "user", "content": version.after_thinking}]
     r = requests.post(f"{LLM_URL}/chat/completions", timeout=timeout, json={
-        "model": LLM_MODEL, "temperature": version.temperature, "seed": seed, "max_tokens": version.max_tokens,
-        "messages": [{"role": "system", "content": version.system}, {"role": "user", "content": user}],
+        "model": LLM_MODEL, "temperature": version.temperature, "seed": seed, "max_tokens": version.max_tokens, "messages": messages,
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "forecast", "strict": True, "schema": version.schema}}})
     r.raise_for_status()
-    return r.json()["choices"][0]["message"]["content"], time.monotonic() - start
+    text = r.json()["choices"][0]["message"]["content"]
+    if notes:       # kept with the reply, so the thinking behind a number stays on record
+        try:
+            text = json.dumps({**json.loads(text), "thinking": notes}, ensure_ascii=False)
+        except (json.JSONDecodeError, TypeError):
+            pass    # parse() reports the broken reply
+    return text, time.monotonic() - start
+
+
+def think(version, messages, seed, timeout):
+    """Let the model think freely first. A fixed reply format switches its thinking off, so this is a request of its own.
+
+    Thinking that runs past the limit is cut off. The model then answers from the notes it has."""
+    asked = [{**m, "content": m["content"].replace("/no_think", "").rstrip()} for m in messages]
+    asked[-1]["content"] += "\n\n" + version.think_first
+    r = requests.post(f"{LLM_URL}/chat/completions", timeout=timeout, json={
+        "model": LLM_MODEL, "temperature": version.temperature, "seed": seed, "max_tokens": version.think_tokens, "messages": asked})
+    r.raise_for_status()
+    m = r.json()["choices"][0]["message"]
+    # Depending on its settings, LM Studio returns the thinking in a field of its own or between tags.
+    notes = f"{m.get('reasoning_content') or m.get('reasoning') or ''}\n{m.get('content') or ''}"
+    notes = notes.replace("<think>", "").replace("</think>", "").strip()
+    if not notes:
+        raise ValueError("the model returned no thinking")
+    return notes
 
 
 def parse(version, text):

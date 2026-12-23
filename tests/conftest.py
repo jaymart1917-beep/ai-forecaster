@@ -18,6 +18,7 @@ def never_touch_real_records(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "PROOF_PATH", tmp_path / "proof" / "hashes.csv")
     monkeypatch.setattr(config, "ANCHOR_PATH", tmp_path / "proof" / "anchors.jsonl")
     monkeypatch.setattr(config, "OFFICIAL_CACHE", tmp_path / "official")
+    monkeypatch.setattr(config, "PAST_PATH", tmp_path / "past_questions.json")
 
 
 @pytest.fixture

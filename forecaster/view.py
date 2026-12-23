@@ -72,7 +72,7 @@ def scores(con, origin):
     mine = [r for r in main if r["own"] is not None]
     return {"n": len(main), "enough": scoring.ENOUGH, "label": scoring.judge(len(main)), "main": MAIN,
             "versions": scoring.report(rows), "against_market": scoring.against_market(main), "calibration": scoring.calibration(main),
-            "pairs": [{"other": v, **h} for v in ("v1", "v4") if (h := scoring.head_to_head(rows, MAIN, v))["n"]],
+            "pairs": [{"other": v, **h} for v in ("v1", "v4", "v5") if (h := scoring.head_to_head(rows, MAIN, v))["n"]],
             "own": {"n": len(mine), "label": scoring.judge(len(mine)), "you": scoring.mean([scoring.brier(r["own"], r["happened"]) for r in mine]),
                     "ai": scoring.mean([scoring.brier(r["p"], r["happened"]) for r in mine])} if origin == "own" else None,
             "not_scored": [{"why": why, "n": n} for why, n in Counter({w: k for (v, w), k in skipped.items() if v == MAIN}).most_common()]}

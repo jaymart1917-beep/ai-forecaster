@@ -135,7 +135,7 @@ def show_scores(con):
     if not rows:
         print(f"\n0 resolved questions. {scoring.judge(0)}.")
     else:
-        for other in ("v1", "v4"):
+        for other in ("v1", "v4", "v5"):
             h = scoring.head_to_head(rows, "v3", other)
             if h["n"]:
                 print(f"\nv3 vs {other} on the same {h['n']} questions: {h['v3']:.3f} vs {h[other]:.3f}. v3 closer on "

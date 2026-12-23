@@ -84,6 +84,34 @@ Approved fixes, 22 Dec 2026:
   locked as "no evidence", without a number, and shown in the scores as unscored.
 - Known limit: these checks cannot catch a reply that misreads the rules. The median of five covers for one such reply.
 
+## Phase 3c: v5, thinking first and better starting points (UNFINISHED EXPERIMENT, NOT IN USE)
+Set aside by the user on 23 Dec 2026. v5 has never locked a forecast and is not in the daily run, which stays v3, v1 and v4.
+v5 may only come back when all three are true:
+1. The existing versions have 50 decided questions, so we know what actually needs fixing.
+2. Under 10% of its answers are rejected on at least 10 fresh questions.
+3. It is written down why answers get rejected, and whether that pushes the results in one direction.
+
+Where it stands: in trials of the final design on 6 questions, 20 of 45 answers were rejected (44%), and one question got no forecast. Rewording
+the rules did not help (8 of 15 after it). The cause and any effect on the numbers have not been studied. No model tests until
+the user says so.
+
+Asked for and built on 23 Dec 2026. When it was built, one question had been decided. Its rules come from known weak spots, not from fitting market prices.
+- Thinks first (`llm.think`), then answers. A fixed reply format switches the model's thinking off, so these are two requests.
+- Searches for news on the question itself (`topics.py`): topic and search feeds of publishers whose robots.txt allows it. GDELT
+  refuses nearly every request, and Google News allows its feed in personal feed readers only, so neither is used.
+- Starting point (`kinds.py`, `past.py`): when no official past values exist, how often questions of the same kind ended in YES,
+  counted from about 4,500 questions that finished in the last year and were still open with as many days left. Only results are used, never prices,
+  and no model answers those questions, so this is not a backtest.
+- With weak evidence, Python moves the number halfway back to the starting point (`wider.py`).
+- Changed on 23 Dec 2026 after its first trial, before it had locked anything. It repeated its starting point in nearly every run, even with
+  12 articles, because its rules forbade moving without a concrete step. Allowing it in the rules did not help: the model still copied the
+  number (21% in all five accepted answers on one question). So a starting point from similar questions is now hidden from the model. It
+  makes its own estimate, and Python averages the two halfway on the log-odds scale. Official past values are still shown. The starting point also leans on how long a question had been open and on similar wording.
+  Checked on 998 past questions, each using only results known at the time: Brier score 0.146 instead of 0.159, and well calibrated. No model
+  and no market price was involved in that check.
+- Known limits: the kinds are still broad, and the halfway average is a judgement made before any v5 result, not a measured best value.
+- `kinds.py` and `wider.py` are part of v5's fingerprint once it has locked a forecast. `topics.py` and `past.py` may be repaired.
+
 ## Phase 4: daily run (Windows Task Scheduler)
 - 5 new forecasts a day, plus outcome checks.
 - First, check that LM Studio's `lms` command-line tool works on this PC.
@@ -112,6 +140,11 @@ Built 22 Dec 2026:
   Fixed 22 Dec 2026, for later questions only: a question about one day ("on December 23") is skipped once that day has begun
   anywhere in the world, and this is checked again at locking. It uses the date only, never the market price. It cannot see a
   one-day limit that is written only in the rules and not in the title.
+- Changed 23 Dec 2026: the task starts every 5 minutes instead of 30, as the first run after a shutdown began 27 minutes after sign-in.
+  A second task, "AI Forecaster Wake", wakes a hibernating PC at 9:00. It cannot turn on a PC that was shut down.
+- Seen 23 Dec 2026: the AI wrote 2.6 tokens a second instead of about 35. The graphics card's memory clock read 0 MHz under full load
+  and 1742 MHz after a Windows restart, which fixed it. The PC had been started with Fast Startup, the likely but unproven cause: an earlier
+  Fast Startup (20 Dec, 8 PM) ran at normal speed. Fast Startup was turned off on 23 Dec (HiberbootEnabled = 0). The daily run now times the AI after loading it and shows a warning when it is slow.
 - Log: `data/daily.log`. Recent days: `python -m forecaster daily --status`.
 - Starting LM Studio from fully closed: tested 22 Dec 2026, ready in 34 seconds. LM Studio itself stays open in the background afterwards.
 

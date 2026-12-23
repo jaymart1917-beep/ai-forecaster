@@ -6,7 +6,7 @@ This project tries to find out. Every day it picks 5 real questions about the co
 
 Everything runs locally and costs nothing. The AI is Qwen3 8B, running in LM Studio.
 
-**Results so far: 10 questions locked, 0 decided. Too early to judge.** (December 22, 2026)
+**Results so far: 15 questions locked, 1 decided. Too early to judge.** (December 23, 2026)
 
 This is research only. It has no betting, no trading and no account connections.
 
@@ -86,7 +86,9 @@ All of them answer the same questions.
 | v3 (main) | Also describes the situation now and commits to a yes or no leaning. Answers that contradict themselves are rejected. |
 | v4 | Gathers its own evidence. It adds official statistics, 28 more news feeds and Wikipedia. Python works out how often things happened before, and rejects answers with made-up numbers or sources. With no article and no past data, it makes no forecast. |
 
-v2 was stopped before it locked anything.
+v2 was stopped before it locked anything. v3 stays the main version. I named it before any result was known, so I can't pick the winner afterwards.
+
+**v5 is an unfinished experiment and is not in use.** It thinks before it answers and looks for news on the question itself. In trials, its checks rejected too many of its answers. It has never locked a forecast, and it isn't in any score. The code is here, but v5 stays off until the conditions in [PLAN.md](PLAN.md) are met.
 
 ## What didn't work
 
@@ -153,7 +155,7 @@ Turn on the daily run:
 .\scripts\schedule.ps1
 ```
 
-It runs at 9:00 AM, or as soon as the PC is back on. It starts LM Studio if needed and waits if you are playing a game. If the AI can't start, it logs the error and makes no forecast. Add `-Remove` to either script to undo it.
+It runs at 9:00 AM, or within about 5 minutes of signing in if the PC was off. If the PC is hibernating, Windows can wake it at 9:00. It starts LM Studio if needed and waits if you are playing a game. If the AI can't start, it logs the error and makes no forecast. Add `-Remove` to either script to undo it.
 
 ## Commands
 
@@ -176,7 +178,8 @@ Each one starts with `.\.venv\Scripts\python.exe -m forecaster`.
 The `data` folder is never published. It holds articles and question data that belong to others.
 
 - **Questions and prices:** [Polymarket](https://polymarket.com) and [Manifold](https://manifold.markets).
-- **News:** 54 public feeds, listed in [config.py](forecaster/config.py).
+- **News:** 54 public feeds, listed in [config.py](forecaster/config.py). v5, which is not in use, also reads the topic and search feeds in [topics.py](forecaster/topics.py).
+- **Similar past questions (v5 only, not in use):** results of finished Polymarket questions. Only how they ended is used, never their prices.
 - **Wikipedia:** text used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - **US official data:** Bureau of Economic Analysis, Bureau of Labor Statistics, Federal Reserve H.15, FDIC and NASA GISTEMP. Past values are fetched on the day of each forecast. "BLS.gov cannot vouch for the data or analyses derived from these data."
 - **Federal Reserve Bank of Cleveland:** [Inflation Nowcasting](https://www.clevelandfed.org/indicators-and-data/inflation-nowcasting), for noncommercial use.

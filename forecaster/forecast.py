@@ -2,7 +2,7 @@
 from dataclasses import asdict, dataclass, field
 from statistics import median
 
-from . import anchor, checks, config, db, evidence, ledger, llm, market, news
+from . import anchor, checks, config, db, evidence, ledger, llm, market, news, wider
 from .config import CATEGORIES, LLM_MODEL
 from .filters import DAY_BEGUN, day_has_begun, reject_reason
 from .safety import as_data, strip_odds
@@ -197,7 +197,7 @@ def _forecast_and_lock(con, n, say, ask, fetch, proof, versions, main):
     found = research(con, run_id, questions, now)
     locked = failed = settled = unsure = 0
     for q, checked in with_checks(con, run_id, questions, versions, say, ask):
-        if checked and checked.settled:
+        if why_settled(checked):
             settled += 1
             continue
         results = run_versions(con, run_id, q, versions, found[q], checked, say, ask)
@@ -206,7 +206,7 @@ def _forecast_and_lock(con, n, say, ask, fetch, proof, versions, main):
         model = llm.model_info()
         added = lock(con, run_id, q, lambda price: [
             record(q, articles, v, prompt, result, price, model, role="main" if v.name == main else "challenger",
-                   extra=checked.as_dict() if v.evidence == "checked" else None)
+                   extra=shown_to(v, checked))
             for v, articles, prompt, result in results], fetch, proof)
         locked += len(added or [])
         say(f"  LOCKED as records {added}" if added else "  NOT LOCKED, reason logged")
@@ -215,24 +215,41 @@ def _forecast_and_lock(con, n, say, ask, fetch, proof, versions, main):
     say("\n" + summary)
 
 
+def why_settled(checked):
+    """The reason a question is already decided, from whichever evidence found it, or None."""
+    return next((e.settled for e in checked.values() if e.settled), None)
+
+
+def shown_to(version, checked):
+    """What to save about the evidence behind this version's forecast. v1 and v3 have none beyond their articles."""
+    return checked[version.evidence].as_dict() if version.evidence in checked else None
+
+
 def with_checks(con, run_id, questions, versions, say, ask):
-    """Yield (question, checked evidence or None). A question found to be settled is logged with the reason."""
-    needed, failures = any(v.evidence == "checked" for v in versions), []
-    library = evidence.Library(db.utcnow(), lambda *row: failures.append(row)) if needed and questions else None
+    """Yield (question, {kind of evidence: what was found}). A question found to be settled is logged with the reason."""
+    levels, failures = [k for k in ("checked", "wider") if any(v.evidence == k for v in versions)], []
+    library = evidence.Library(db.utcnow(), lambda *row: failures.append(row)) if levels and questions else None
+    gather = {"checked": (evidence.gather, library), "wider": (wider.gather, wider.Library(library) if library else None)}
     for q in questions:
         say(f"\n{q.title}")
-        checked = evidence.gather(q, library, db.utcnow(), library.log, ask) if library else None
-        if checked:
-            say(f"  Past data: {checked.base.text}\n  Evidence: {checked.label}: {', '.join(checked.sources) or 'none'}")
-            for v in checked.votes:
+        checked = {}
+        for level in levels if library else ():
+            get, shelf = gather[level]
+            e = checked[level] = get(q, shelf, db.utcnow(), library.log, ask)
+            if len(levels) > 1:
+                say(f"  Evidence for {', '.join(v.name for v in versions if v.evidence == level)}")
+            say(f"  Past data: {e.base.text}\n  Evidence: {e.label}: {', '.join(e.sources) or 'none'}")
+            for v in e.votes:
                 say(f"  {'Referee' if v.get('step') else 'Settled check'}: {v['verdict']}" + (f", not trusted: {v['not_trusted_because']}" if v["not_trusted_because"] else ""))
-            if checked.settled:
-                say(f"  SKIPPED, already settled: {checked.settled}")
-                db.add_rejections(con, run_id, [(q.source, q.source_id, q.title, f"already settled: {checked.settled}")])
-            elif checked.warning:
-                say(f"  WARNING, may be settled: {checked.warning}")
-            if checked.note:
-                say(f"  NOTE, saved but not shown to the forecaster: {checked.note}")
+            if e.settled:
+                say(f"  SKIPPED, already settled: {e.settled}")
+                db.add_rejections(con, run_id, [(q.source, q.source_id, q.title, f"already settled: {e.settled}")])
+            elif e.warning:
+                say(f"  WARNING, may be settled: {e.warning}")
+            if e.note:
+                say(f"  NOTE, saved but not shown to the forecaster: {e.note}")
+            if e.settled:
+                break
         while failures:
             db.log_failure(con, run_id, *failures.pop(0))
         while library and library.blocked:
@@ -247,23 +264,28 @@ def run_versions(con, run_id, q, versions, basic, checked, say, ask):
     asked_at, results = db.utcnow(), []
     qid = con.execute("SELECT id FROM questions WHERE source=? AND source_id=?", (q.source, q.source_id)).fetchone()[0]
     for v in versions:
-        special = v.evidence == "checked"
-        articles = checked.articles if special else basic
-        prompt = build_prompt(q, articles, asked_at, v, evidence.sections(checked) if special else "")
+        found = checked.get(v.evidence)         # None for v1 and v3
+        shown = wider.shown(found) if v.evidence == "wider" else found
+        articles = found.articles if found else basic
+        prompt = build_prompt(q, articles, asked_at, v, evidence.sections(shown) if found else "")
         say(f"  {v.name}: {len(articles)} articles")
-        if v.needs_evidence and not articles and checked.base.rate is None:
+        if v.needs_evidence and not articles and found.base.rate is None:
             result = Result(NO_EVIDENCE, None, "no articles and no base rate were found, so no forecast was made")
         else:
             result = run_samples(v, prompt, ask, progress=lambda s: say(f"  {v.name} run {s.n}: " + (
                 f"{s.probability:.0%} in {s.seconds:.0f}s" if s.error is None else f"FAILED {s.error}")),
-                review=(lambda r: checks.problem(r, v.system + prompt, len(articles), checked.base)) if special else lambda r: None)
+                review=(lambda r: checks.problem(r, v.system + prompt, len(articles), shown.base)) if found else lambda r: None)
+            if v.weak_pull and result.status == "ok" and (why := wider.why_settle(found)):
+                before, result.probability = result.probability, wider.settle(result.probability, found.base.rate, v.weak_pull)
+                result.note += (f". {why}, so {before:.0%} was moved to {result.probability:.0%}, towards the "
+                                f"{found.base.rate:.0%} starting point")
         db.save_draft(con, run_id, qid, LLM_MODEL, v.name, v.system + "\n\n" + prompt, articles, result,
-                      checked.as_dict() if special else None)
+                      shown_to(v, checked))
         if result.status == "failed":
             db.log_failure(con, run_id, "model", f"{v.name}: {q.title}", result.note)
         results.append((v, articles, prompt, result))
-        shown = "" if result.probability is None else f"{result.probability:.0%} "
-        say(f"  => {v.name} {result.status} {shown}({result.note})")
+        number = "" if result.probability is None else f"{result.probability:.0%} "
+        say(f"  => {v.name} {result.status} {number}({result.note})")
     return results
 
 
@@ -275,7 +297,7 @@ def preview(con, version, n=5, say=print, ask=llm.ask, fetch=market.fetch):
     questions, done = next_questions(con, run_id, now, n, fetch, skip=seen), 0
     basic = research(con, run_id, questions, now) if version.evidence == "basic" else {}
     for q, checked in with_checks(con, run_id, questions, [version], say, ask):
-        if not (checked and checked.settled):
+        if not why_settled(checked):
             run_versions(con, run_id, q, [version], basic.get(q), checked, say, ask)
             done += 1
     summary = f"{len(questions)} questions, {done} previewed with {version.name}, nothing locked"

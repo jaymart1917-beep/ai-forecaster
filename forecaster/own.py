@@ -174,9 +174,9 @@ def forecast(con, form, say=print, ask=llm.ask, versions=ACTIVE, main=MAIN):
     basic = f.research(con, run_id, [q], db.utcnow())[q]
     say("Checking the facts")
     _, checked = next(iter(f.with_checks(con, run_id, [q], versions, say, ask)))
-    if checked and checked.settled:
+    if f.why_settled(checked):
         db.finish_run(con, run_id, "already settled, nothing locked")
-        raise Refused(f"This seems to be decided already, so there is nothing to forecast: {checked.settled}")
+        raise Refused(f"This seems to be decided already, so there is nothing to forecast: {f.why_settled(checked)}")
     results = f.run_versions(con, run_id, q, versions, basic, checked, say, ask)
     if db.utcnow() >= q.closes_at:
         db.finish_run(con, run_id, "the deadline passed, nothing locked")
@@ -184,7 +184,7 @@ def forecast(con, form, say=print, ask=llm.ask, versions=ACTIVE, main=MAIN):
     say("Locking the forecast")
     model = llm.model_info()
     records = [("forecast", {**f.record(q, articles, v, prompt, result, None, model, role="main" if v.name == main else "challenger",
-                                        origin="own", own_prediction=mine, extra=checked.as_dict() if v.evidence == "checked" else None),
+                                        origin="own", own_prediction=mine, extra=f.shown_to(v, checked)),
                              "asked": asked}) for v, articles, prompt, result in results]
     if asked["opinion"]:
         records.append(("outcome", outcome_record(q.source_id, q.title, "OPINION", None)))
